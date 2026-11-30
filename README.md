@@ -1,6 +1,6 @@
 # 🔒 Gerador de Certificados Autoassinados
 
-Aplicativo desktop com interface gráfica (Python + Tkinter) para criar certificados **autoassinados** nos formatos `.key`, `.crt` e `.pfx`, com suporte a múltiplos endereços IP e DNS names.
+Aplicativo desktop desenvolvido em **Python + Tkinter** para criar certificados autoassinados nos formatos `.key`, `.crt` e `.pfx`, com suporte a múltiplos endereços IP e DNS names.
 
 <p align="center">
   <img src="icone.png" alt="Ícone do aplicativo" width="128">
@@ -8,20 +8,32 @@ Aplicativo desktop com interface gráfica (Python + Tkinter) para criar certific
 
 ## ✨ Funcionalidades
 
-- Geração de `.key` (chave privada, PEM), `.crt` (certificado, PEM) e `.pfx` (PKCS#12) de uma só vez
-- Múltiplos **endereços IP** (IPv4 e IPv6) e **DNS names**, incluindo curinga (`*.empresa.local`)
-- Senha do PFX **opcional**: deixando o campo em branco, o PFX é gerado sem senha
-- Nome dos arquivos, validade (em dias) e pasta de destino configuráveis
-- Validação dos campos e confirmação antes de sobrescrever arquivos existentes
-- Interface responsiva: a janela pode ser redimensionada, com rolagem quando necessário
-- Pode ser empacotado em um único `.exe` para Windows
+- Geração de `.key` (chave privada), `.crt` (certificado) e `.pfx` (PKCS#12).
+- Suporte a múltiplos endereços IP (IPv4 e IPv6).
+- Suporte a múltiplos DNS names, incluindo certificados curinga (`*.empresa.local`).
+- Senha do PFX opcional: permite gerar arquivos protegidos por senha ou sem senha.
+- Definição automática do alias interno do PFX com base no nome informado.
+- Exportação PKCS#12 utilizando OpenSSL, com parâmetros de criptografia compatíveis com aplicações Java e Tomcat.
+- Nome dos arquivos, validade (em dias) e pasta de destino configuráveis.
+- Validação dos campos e confirmação antes de sobrescrever arquivos existentes.
+- Interface gráfica responsiva, com redimensionamento e rolagem.
+- Possibilidade de empacotamento em um único executável `.exe` para Windows.
 
 ## 📋 Requisitos
 
-- Python 3.9 ou superior (com Tkinter, que já vem na instalação padrão do Python no Windows e no macOS)
-- Biblioteca [`cryptography`](https://pypi.org/project/cryptography/)
+- Python 3.9 ou superior.
+- Biblioteca [`cryptography`](https://pypi.org/project/cryptography/).
+- [OpenSSL](https://openssl-library.org/) instalado e disponível na variável de ambiente `PATH`.
 
-No Linux, o Tkinter pode precisar ser instalado à parte, por exemplo:
+O OpenSSL é utilizado na exportação dos arquivos PKCS#12 (`.pfx`), garantindo maior compatibilidade com aplicações que utilizam Java, Spring Boot e Tomcat.
+
+Para verificar se o OpenSSL está instalado, execute:
+
+```bash
+openssl version
+```
+
+No Linux, o Tkinter pode precisar ser instalado separadamente:
 
 ```bash
 sudo apt install python3-tk
@@ -34,51 +46,106 @@ sudo apt install python3-tk
 git clone https://github.com/SEU_USUARIO/gerador-certificados.git
 cd gerador-certificados
 
-# 2. (Opcional) Crie um ambiente virtual
+# 2. Crie um ambiente virtual (opcional)
 python -m venv .venv
-.venv\Scripts\activate        # Windows
-# source .venv/bin/activate   # Linux/macOS
+
+# Windows
+.venv\Scripts\activate
+
+# Linux/macOS
+# source .venv/bin/activate
 
 # 3. Instale as dependências
 pip install -r requirements.txt
 
-# 4. Execute
+# 4. Execute o aplicativo
 python gerador_certificados.py
 ```
 
-> O `requirements.txt` inclui o `pyinstaller`, necessário apenas para gerar o `.exe`. Para só rodar o programa, `pip install cryptography` é suficiente.
+> **Importante:** para executar o aplicativo, é necessário que o OpenSSL esteja instalado e acessível pelo PATH do sistema. A biblioteca `cryptography` é utilizada na geração da chave privada e do certificado.
 
 ## 🖥️ Como usar
 
-1. Informe um ou mais **endereços IP** e/ou **DNS names** (é necessário ao menos um dos dois).
-2. Defina o **nome dos arquivos** (sem extensão).
-3. Informe a **senha do PFX**, ou deixe em branco para gerar sem senha.
-4. Ajuste a **validade** e escolha a **pasta de destino**.
-5. Clique em **Gerar certificados**.
+1. Informe um ou mais endereços IP e/ou DNS names. É necessário preencher pelo menos um dos campos.
+2. Defina o nome dos arquivos, sem extensão.
+3. Informe uma senha para o PFX ou deixe o campo em branco para gerar sem senha.
+4. Configure a validade do certificado em dias.
+5. Escolha a pasta de destino.
+6. Clique em **Gerar certificados**.
 
-Serão criados na pasta escolhida:
+Serão criados três arquivos na pasta selecionada:
 
 | Arquivo | Conteúdo |
-|---------|----------|
-| `nome.key` | Chave privada RSA 2048 (PEM, sem senha) |
-| `nome.crt` | Certificado X.509 (PEM) |
-| `nome.pfx` | Chave + certificado (PKCS#12), com ou sem senha |
+|---|---|
+| `nome.key` | Chave privada RSA 2048 bits, em formato PEM |
+| `nome.crt` | Certificado X.509 autoassinado, em formato PEM |
+| `nome.pfx` | Chave privada e certificado no formato PKCS#12 |
 
-### Detalhes do certificado
+### Detalhes técnicos do certificado
 
-- Algoritmo: RSA 2048 bits, assinatura SHA-256
-- Subject Alternative Name (SAN): todos os DNS names e IPs informados
-- CN: primeiro DNS name informado (ou o primeiro IP, se não houver DNS)
-- Uso: autenticação de servidor (`serverAuth`), `CA:FALSE`
+- Algoritmo de chave: RSA 2048 bits.
+- Algoritmo de assinatura: SHA-256.
+- Subject Alternative Name (SAN): todos os DNS names e endereços IP informados.
+- Common Name (CN): primeiro DNS name informado ou primeiro IP, caso não exista DNS.
+- Uso estendido: autenticação de servidor (`serverAuth`).
+- Basic Constraints: `CA:FALSE`.
+- Validade configurável em dias.
+
+### Detalhes da exportação PFX
+
+A exportação do arquivo `.pfx` é realizada pelo OpenSSL utilizando:
+
+| Parâmetro | Configuração |
+|---|---|
+| Formato | PKCS#12 |
+| Alias | Nome informado na geração |
+| Criptografia da chave | AES-256-CBC |
+| Criptografia do certificado | AES-256-CBC |
+| Algoritmo de integridade | SHA-256 |
+| Senha | Opcional |
+
+O alias interno é definido automaticamente com base no nome dos arquivos.
+
+Exemplo: ao informar `suricato-face`, o PFX será gerado com o alias interno `suricato-face`.
+
+Essa configuração permite utilizar o certificado em aplicações Java, Spring Boot e Tomcat que exigem uma entrada `PrivateKeyEntry` no Keystore.
+
+## ☕ Compatibilidade com Java / Spring Boot
+
+Para aplicações Java que utilizam HTTPS, o arquivo PFX pode ser configurado no `application.properties`:
+
+```properties
+server.ssl.enabled=true
+server.ssl.key-store=classpath:suricato-face.pfx
+server.ssl.key-store-type=PKCS12
+server.ssl.key-store-password=SUA_SENHA
+server.ssl.key-alias=suricato-face
+```
+
+Se o PFX foi gerado sem senha, deixe a propriedade de senha vazia conforme o comportamento esperado pela aplicação.
+
+Para verificar o conteúdo do PFX utilizando o Java Keytool:
+
+```bash
+keytool -list -v -storetype PKCS12 -keystore certificado.pfx
+```
+
+O resultado esperado é uma entrada do tipo:
+
+```text
+Alias name: suricato-face
+Entry type: PrivateKeyEntry
+```
 
 ## 📦 Gerando o executável (.exe)
 
-No Windows, com o Python instalado (marcando "Add Python to PATH"), basta dar dois cliques no `build.bat`.
+No Windows, com Python instalado, execute o arquivo `build.bat`.
 
-Ou, manualmente:
+Ou utilize os comandos manualmente:
 
 ```bat
 py -m pip install cryptography pyinstaller
+
 py -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name "GeradorCertificados" ^
   --icon "icone.ico" ^
@@ -87,35 +154,54 @@ py -m PyInstaller --noconfirm --clean --onefile --windowed ^
   gerador_certificados.py
 ```
 
-O executável será criado em `dist\GeradorCertificados.exe`.
+O executável será criado em:
 
-> Alguns antivírus podem marcar como suspeitos executáveis criados com o PyInstaller em modo de arquivo único (`--onefile`). É um falso positivo comum. Se acontecer, troque `--onefile` por `--onedir`.
+```text
+dist\GeradorCertificados.exe
+```
+
+> **Atenção:** o executável utiliza o OpenSSL instalado no computador de destino. Portanto, o OpenSSL também precisa estar instalado e disponível no PATH da máquina onde o aplicativo será executado.
+
+Alguns antivírus podem identificar executáveis gerados pelo PyInstaller em modo `--onefile` como suspeitos. Caso isso aconteça, considere utilizar `--onedir`.
 
 ## 🔐 Confiando no certificado
 
-Como o certificado é **autoassinado**, navegadores e sistemas exibirão um aviso de segurança até que ele seja marcado como confiável. Para evitar o aviso, instale o `.crt` como autoridade confiável nas máquinas clientes (por exemplo, em "Autoridades de Certificação Raiz Confiáveis" no Windows).
+Como o certificado é autoassinado, navegadores e sistemas não o reconhecem automaticamente como confiável.
+
+Para evitar avisos de segurança, é necessário instalar o arquivo `.crt` nas máquinas clientes, na área de certificados raiz confiáveis, conforme o sistema operacional utilizado.
+
+No Windows, por exemplo, o certificado pode ser instalado em:
+
+**Certificados - Computador Local → Autoridades de Certificação Raiz Confiáveis → Certificados.**
+
+A instalação deve ser realizada apenas quando houver confiança na origem do certificado.
 
 ## ⚠️ Segurança
 
-- A chave privada (`.key`) é salva **sem senha**. Proteja o arquivo e não o compartilhe.
-- **Nunca** envie arquivos `.key`, `.pfx` ou `.pem` para o repositório. O `.gitignore` deste projeto já os ignora.
-- Certificados autoassinados são indicados para testes, desenvolvimento e redes internas. Para produção pública, use uma autoridade certificadora.
+- A chave privada (`.key`) é gerada e armazenada sem senha. Proteja o arquivo contra acesso não autorizado.
+- O PFX pode ser gerado sem senha, mas essa opção reduz a proteção do arquivo. Prefira utilizar uma senha sempre que possível.
+- Nunca envie arquivos `.key`, `.pfx` ou chaves privadas para o repositório GitHub.
+- O arquivo `.gitignore` deve ignorar esses arquivos.
+- Certificados autoassinados são indicados principalmente para testes, desenvolvimento e ambientes internos.
+- Para serviços públicos em produção, prefira certificados emitidos por uma autoridade certificadora reconhecida.
 
 ## 📁 Estrutura do projeto
 
-```
+```text
 .
-├── gerador_certificados.py   # Aplicativo (interface + geração dos certificados)
-├── build.bat                 # Script para gerar o .exe no Windows
-├── requirements.txt          # Dependências
+├── gerador_certificados.py   # Aplicativo e geração dos certificados
+├── build.bat                 # Script para gerar o executável
+├── requirements.txt          # Dependências Python
 ├── icone.ico                 # Ícone do executável
-├── icone.png                 # Ícone usado na janela
+├── icone.png                 # Ícone da interface
 ├── .gitignore
 └── README.md
 ```
 
 ## 📄 Licença
 
-Você pode utilizar, copiar, modificar, distribuir e até mesmo comercializar este software, desde que mantenha o aviso de copyright e o texto da licença original.
+Este projeto está licenciado sob a licença MIT.
 
-Consulte o arquivo LICENSE para acessar os termos completos da licença
+Você pode utilizar, copiar, modificar, distribuir e comercializar o software, desde que mantenha os avisos de copyright e a licença original.
+
+Consulte o arquivo [LICENSE](LICENSE) para acessar os termos completos da licença.
