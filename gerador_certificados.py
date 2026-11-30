@@ -2,6 +2,8 @@ import datetime
 import ipaddress
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -9,7 +11,6 @@ from tkinter import filedialog, messagebox, ttk
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 APP_NAME = "Gerador de Certificados"
@@ -98,22 +99,64 @@ def gerar_certificado(ips, dns_names, senha_pfx, nome_base, pasta, dias):
     with open(caminho_crt, "wb") as f:
         f.write(cert.public_bytes(serialization.Encoding.PEM))
 
-    # .pfx (com senha ou sem senha, se o campo estiver em branco)
-    if senha_pfx:
-        enc = serialization.BestAvailableEncryption(senha_pfx.encode("utf-8"))
-    else:
-        enc = serialization.NoEncryption()
-
-    with open(caminho_pfx, "wb") as f:
-        f.write(
-            pkcs12.serialize_key_and_certificates(
-                name=nome_base.encode("utf-8"),
-                key=chave,
-                cert=cert,
-                cas=None,
-                encryption_algorithm=enc,
-            )
+    # .pfx: exporta com OpenSSL para manter compatibilidade com Java/Tomcat.
+    # Mesmo quando a senha está vazia, o OpenSSL gera uma estrutura PKCS#12
+    # com a chave privada protegida por senha vazia (KeyShroudedBag), em vez
+    # de uma KeyBag sem criptografia que pode não ser reconhecida pelo Java.
+    openssl = shutil.which("openssl")
+    if not openssl:
+        raise RuntimeError(
+            "OpenSSL não foi encontrado. Instale o OpenSSL e adicione "
+            "a pasta bin ao PATH do Windows. Depois, reinicie o aplicativo."
         )
+
+    caminho_pfx_temp = os.path.join(pasta, f"{nome_base}.tmp.pfx")
+    comando = [
+        openssl,
+        "pkcs12",
+        "-export",
+        "-out", caminho_pfx_temp,
+        "-inkey", caminho_key,
+        "-in", caminho_crt,
+        "-name", nome_base,
+        "-keypbe", "AES-256-CBC",
+        "-certpbe", "AES-256-CBC",
+        "-macalg", "sha256",
+    ]
+
+    if senha_pfx:
+        # Envia a senha pela entrada padrão para não deixá-la explícita
+        # na linha de comando/process list.
+        comando.extend(["-passout", "stdin"])
+        entrada = (senha_pfx + "\\n").encode("utf-8")
+    else:
+        # Senha vazia, mas mantendo a criptografia compatível do PKCS#12.
+        comando.extend(["-passout", "pass:"])
+        entrada = None
+
+    try:
+        resultado = subprocess.run(
+            comando,
+            input=entrada,
+            capture_output=True,
+            text=False,
+            check=False,
+        )
+        if resultado.returncode != 0:
+            erro = resultado.stderr.decode("utf-8", errors="replace").strip()
+            raise RuntimeError(
+                "Falha ao exportar o PFX com OpenSSL."
+                + (f"\nDetalhes: {erro}" if erro else "")
+            )
+
+        if not os.path.isfile(caminho_pfx_temp) or os.path.getsize(caminho_pfx_temp) == 0:
+            raise RuntimeError("O OpenSSL não gerou um arquivo PFX válido.")
+
+        # Substitui o PFX de destino somente após a exportação concluir.
+        os.replace(caminho_pfx_temp, caminho_pfx)
+    finally:
+        if os.path.exists(caminho_pfx_temp):
+            os.remove(caminho_pfx_temp)
 
     return caminho_key, caminho_crt, caminho_pfx
 
